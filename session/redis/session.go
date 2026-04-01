@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -74,6 +75,12 @@ func NewRedisSessionService(cfg RedisSessionServiceConfig) (*RedisSessionService
 	if ttl == 0 {
 		ttl = 24 * time.Hour
 	}
+
+	slog.Info("redis session service initialized",
+		"addr", cfg.Addr,
+		"db", cfg.DB,
+		"ttl", ttl,
+	)
 
 	return &RedisSessionService{
 		client:       client,
@@ -156,6 +163,12 @@ func (s *RedisSessionService) Create(ctx context.Context, req *session.CreateReq
 		return nil, fmt.Errorf("failed to update sessions index: %w", err)
 	}
 	s.client.Expire(ctx, indexKey, s.ttl)
+
+	slog.Debug("session created",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", sessionID,
+	)
 
 	return &session.CreateResponse{Session: sess}, nil
 }
@@ -267,6 +280,12 @@ func (s *RedisSessionService) Delete(ctx context.Context, req *session.DeleteReq
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
 
+	slog.Debug("session deleted",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+	)
+
 	return nil
 }
 
@@ -341,6 +360,13 @@ func (s *RedisSessionService) AppendEvent(ctx context.Context, sess session.Sess
 	if err := s.client.Set(ctx, key, updatedData, s.ttl).Err(); err != nil {
 		return fmt.Errorf("failed to update session: %w", err)
 	}
+
+	slog.Debug("event appended to session",
+		"app", sess.AppName(),
+		"user", sess.UserID(),
+		"session", sess.ID(),
+		"event_id", evt.ID,
+	)
 
 	return nil
 }

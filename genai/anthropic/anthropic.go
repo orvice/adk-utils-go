@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -122,21 +123,30 @@ func (m *Model) generate(ctx context.Context, req *model.LLMRequest) iter.Seq2[*
 	return func(yield func(*model.LLMResponse, error) bool) {
 		params, err := m.buildMessageParams(req)
 		if err != nil {
+			slog.Error("failed to build message params", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		resp, err := m.client.Messages.New(ctx, params)
 		if err != nil {
+			slog.Error("anthropic API request failed", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		llmResp, err := m.convertResponse(resp)
 		if err != nil {
+			slog.Error("failed to convert response", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
+
+		slog.Debug("anthropic generate completed",
+			"model", m.modelName,
+			"input_tokens", resp.Usage.InputTokens,
+			"output_tokens", resp.Usage.OutputTokens,
+		)
 
 		yield(llmResp, nil)
 	}
@@ -147,6 +157,7 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 	return func(yield func(*model.LLMResponse, error) bool) {
 		params, err := m.buildMessageParams(req)
 		if err != nil {
+			slog.Error("failed to build message params (streaming)", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
@@ -158,6 +169,7 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 		for stream.Next() {
 			event := stream.Current()
 			if err := message.Accumulate(event); err != nil {
+				slog.Error("failed to accumulate streaming event", "model", m.modelName, "error", err)
 				yield(nil, err)
 				return
 			}
@@ -183,6 +195,7 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 		}
 
 		if err := stream.Err(); err != nil {
+			slog.Error("streaming error", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
@@ -190,12 +203,20 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 		// Build final aggregated response
 		llmResp, err := m.convertResponse(&message)
 		if err != nil {
+			slog.Error("failed to convert streaming response", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		llmResp.Partial = false
 		llmResp.TurnComplete = true
+
+		slog.Debug("anthropic streaming completed",
+			"model", m.modelName,
+			"input_tokens", message.Usage.InputTokens,
+			"output_tokens", message.Usage.OutputTokens,
+		)
+
 		yield(llmResp, nil)
 	}
 }

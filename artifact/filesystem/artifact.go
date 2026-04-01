@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -116,6 +117,14 @@ func (s *FilesystemService) Save(_ context.Context, req *artifact.SaveRequest) (
 		return nil, fmt.Errorf("failed to write artifact: %w", err)
 	}
 
+	slog.Debug("artifact saved",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+		"file", req.FileName,
+		"version", nextVersion,
+	)
+
 	return &artifact.SaveResponse{Version: nextVersion}, nil
 }
 
@@ -152,6 +161,14 @@ func (s *FilesystemService) Load(_ context.Context, req *artifact.LoadRequest) (
 		return nil, fmt.Errorf("failed to unmarshal artifact: %w", err)
 	}
 
+	slog.Debug("artifact loaded",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+		"file", req.FileName,
+		"version", version,
+	)
+
 	return &artifact.LoadResponse{Part: &part}, nil
 }
 
@@ -170,6 +187,13 @@ func (s *FilesystemService) Delete(_ context.Context, req *artifact.DeleteReques
 			return fmt.Errorf("failed to delete artifact version: %w", err)
 		}
 		s.cleanEmptyDirs(s.artifactDir(req.AppName, req.UserID, req.SessionID, req.FileName))
+		slog.Debug("artifact version deleted",
+			"app", req.AppName,
+			"user", req.UserID,
+			"session", req.SessionID,
+			"file", req.FileName,
+			"version", req.Version,
+		)
 		return nil
 	}
 
@@ -177,6 +201,13 @@ func (s *FilesystemService) Delete(_ context.Context, req *artifact.DeleteReques
 	if err := os.RemoveAll(dir); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to delete artifact: %w", err)
 	}
+
+	slog.Debug("artifact deleted",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+		"file", req.FileName,
+	)
 
 	return nil
 }
@@ -202,6 +233,13 @@ func (s *FilesystemService) List(_ context.Context, req *artifact.ListRequest) (
 	}
 	sort.Strings(fileNames)
 
+	slog.Debug("artifacts listed",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+		"count", len(fileNames),
+	)
+
 	return &artifact.ListResponse{FileNames: fileNames}, nil
 }
 
@@ -219,6 +257,14 @@ func (s *FilesystemService) Versions(_ context.Context, req *artifact.VersionsRe
 	if err != nil || len(versions) == 0 {
 		return nil, fmt.Errorf("artifact not found: %w", fs.ErrNotExist)
 	}
+
+	slog.Debug("artifact versions listed",
+		"app", req.AppName,
+		"user", req.UserID,
+		"session", req.SessionID,
+		"file", req.FileName,
+		"version_count", len(versions),
+	)
 
 	return &artifact.VersionsResponse{Versions: versions}, nil
 }
