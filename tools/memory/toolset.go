@@ -17,6 +17,7 @@ package memory
 import (
 	"fmt"
 	"iter"
+	"log/slog"
 	"time"
 
 	"github.com/achetronic/adk-utils-go/memory/memorytypes"
@@ -119,6 +120,12 @@ func NewToolset(cfg ToolsetConfig) (*Toolset, error) {
 		ts.tools = append(ts.tools, updateTool, deleteTool)
 	}
 
+	slog.Info("memory toolset initialized",
+		"app", cfg.AppName,
+		"tool_count", len(ts.tools),
+		"has_extended", ts.extMemoryService != nil,
+	)
+
 	return ts, nil
 }
 
@@ -164,6 +171,12 @@ func (ts *Toolset) searchMemory(ctx tool.Context, args SearchArgs) (SearchResult
 		Query:   args.Query,
 	}
 
+	slog.Debug("searching memory",
+		"app", ts.appName,
+		"user", userID,
+		"query", args.Query,
+	)
+
 	if ts.extMemoryService != nil {
 		results, err := ts.extMemoryService.SearchWithID(ctx, req)
 		if err != nil {
@@ -183,6 +196,12 @@ func (ts *Toolset) searchMemory(ctx tool.Context, args SearchArgs) (SearchResult
 				Timestamp: mem.Timestamp.Format("2006-01-02 15:04:05"),
 			})
 		}
+
+		slog.Debug("search memory completed",
+			"app", ts.appName,
+			"user", userID,
+			"result_count", len(entries),
+		)
 
 		return SearchResult{
 			Memories: entries,
@@ -247,11 +266,22 @@ func (ts *Toolset) saveToMemory(ctx tool.Context, args SaveArgs) (SaveResult, er
 
 	err := ts.memoryService.AddSession(ctx, memorySession)
 	if err != nil {
+		slog.Warn("failed to save memory",
+			"app", ts.appName,
+			"user", userID,
+			"error", err,
+		)
 		return SaveResult{
 			Success: false,
 			Message: fmt.Sprintf("failed to save: %v", err),
 		}, nil
 	}
+
+	slog.Debug("memory saved",
+		"app", ts.appName,
+		"user", userID,
+		"category", args.Category,
+	)
 
 	return SaveResult{
 		Success: true,
@@ -288,11 +318,23 @@ func (ts *Toolset) updateMemory(ctx tool.Context, args UpdateArgs) (UpdateResult
 
 	err := ts.extMemoryService.UpdateMemory(ctx, ts.appName, ctx.UserID(), args.ID, args.Content)
 	if err != nil {
+		slog.Warn("failed to update memory",
+			"app", ts.appName,
+			"user", ctx.UserID(),
+			"memory_id", args.ID,
+			"error", err,
+		)
 		return UpdateResult{
 			Success: false,
 			Message: fmt.Sprintf("failed to update: %v", err),
 		}, nil
 	}
+
+	slog.Debug("memory updated",
+		"app", ts.appName,
+		"user", ctx.UserID(),
+		"memory_id", args.ID,
+	)
 
 	return UpdateResult{
 		Success: true,
@@ -322,11 +364,23 @@ func (ts *Toolset) deleteMemory(ctx tool.Context, args DeleteArgs) (DeleteResult
 
 	err := ts.extMemoryService.DeleteMemory(ctx, ts.appName, ctx.UserID(), args.ID)
 	if err != nil {
+		slog.Warn("failed to delete memory",
+			"app", ts.appName,
+			"user", ctx.UserID(),
+			"memory_id", args.ID,
+			"error", err,
+		)
 		return DeleteResult{
 			Success: false,
 			Message: fmt.Sprintf("failed to delete: %v", err),
 		}, nil
 	}
+
+	slog.Debug("memory deleted",
+		"app", ts.appName,
+		"user", ctx.UserID(),
+		"memory_id", args.ID,
+	)
 
 	return DeleteResult{
 		Success: true,

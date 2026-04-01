@@ -19,6 +19,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -84,6 +85,11 @@ func NewPostgresMemoryService(ctx context.Context, cfg PostgresMemoryServiceConf
 	if err := svc.initSchema(ctx); err != nil {
 		return nil, fmt.Errorf("failed to initialize schema: %w", err)
 	}
+
+	slog.Info("postgres memory service initialized",
+		"embedding_dim", embeddingDim,
+		"has_embedding_model", cfg.EmbeddingModel != nil,
+	)
 
 	return svc, nil
 }
@@ -161,6 +167,13 @@ func (s *PostgresMemoryService) AddSession(ctx context.Context, sess session.Ses
 	if events == nil || events.Len() == 0 {
 		return nil
 	}
+
+	slog.Debug("adding session to postgres memory",
+		"app", sess.AppName(),
+		"user", sess.UserID(),
+		"session", sess.ID(),
+		"event_count", events.Len(),
+	)
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -255,13 +268,29 @@ func (s *PostgresMemoryService) AddSession(ctx context.Context, sess session.Ses
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	slog.Debug("session added to postgres memory",
+		"app", sess.AppName(),
+		"user", sess.UserID(),
+		"session", sess.ID(),
+	)
+
+	return nil
 }
 
 // Search finds relevant memory entries for a query.
 func (s *PostgresMemoryService) Search(ctx context.Context, req *memory.SearchRequest) (*memory.SearchResponse, error) {
 	var memories []memory.Entry
 	var err error
+
+	slog.Debug("searching postgres memory",
+		"app", req.AppName,
+		"user", req.UserID,
+		"query", req.Query,
+	)
 
 	// If we have an embedding model and a query, try vector search first
 	if s.embeddingModel != nil && req.Query != "" {
@@ -289,6 +318,12 @@ func (s *PostgresMemoryService) Search(ctx context.Context, req *memory.SearchRe
 			return nil, err
 		}
 	}
+
+	slog.Debug("postgres memory search completed",
+		"app", req.AppName,
+		"user", req.UserID,
+		"result_count", len(memories),
+	)
 
 	return &memory.SearchResponse{Memories: memories}, nil
 }

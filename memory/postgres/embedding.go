@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -116,6 +117,7 @@ func (e *OpenAICompatibleEmbedding) Embed(ctx context.Context, text string) ([]f
 	// Auto-detect dimension on first successful call
 	if e.dim == 0 && len(embedding) > 0 {
 		e.dim = len(embedding)
+		slog.Debug("embedding dimension auto-detected", "dim", e.dim, "model", e.Model)
 	}
 
 	return embedding, nil

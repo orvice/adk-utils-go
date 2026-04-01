@@ -31,6 +31,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -136,6 +137,12 @@ func Setup(cfg *Config) (runner.PluginConfig, func(context.Context) error, error
 		BeforeModelCallback: llmagent.BeforeModelCallback(enricher.beforeModel),
 		AfterModelCallback:  llmagent.AfterModelCallback(enricher.afterModel),
 	})
+
+	slog.Info("langfuse plugin initialized",
+		"host", host,
+		"service_name", serviceName,
+		"environment", cfg.Environment,
+	)
 
 	pluginCfg := runner.PluginConfig{Plugins: []*plugin.Plugin{plug}}
 	return pluginCfg, providers.Shutdown, nil

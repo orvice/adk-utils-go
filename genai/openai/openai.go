@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -119,21 +120,30 @@ func (m *Model) generate(ctx context.Context, req *model.LLMRequest) iter.Seq2[*
 	return func(yield func(*model.LLMResponse, error) bool) {
 		params, err := m.buildChatCompletionParams(req)
 		if err != nil {
+			slog.Error("failed to build chat completion params", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		resp, err := m.client.Chat.Completions.New(ctx, params)
 		if err != nil {
+			slog.Error("openai API request failed", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		llmResp, err := m.convertResponse(resp)
 		if err != nil {
+			slog.Error("failed to convert response", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
+
+		slog.Debug("openai generate completed",
+			"model", m.modelName,
+			"input_tokens", resp.Usage.PromptTokens,
+			"output_tokens", resp.Usage.CompletionTokens,
+		)
 
 		yield(llmResp, nil)
 	}
@@ -145,6 +155,7 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 	return func(yield func(*model.LLMResponse, error) bool) {
 		params, err := m.buildChatCompletionParams(req)
 		if err != nil {
+			slog.Error("failed to build chat completion params (streaming)", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
@@ -173,11 +184,17 @@ func (m *Model) generateStream(ctx context.Context, req *model.LLMRequest) iter.
 		}
 
 		if err := stream.Err(); err != nil {
+			slog.Error("streaming error", "model", m.modelName, "error", err)
 			yield(nil, err)
 			return
 		}
 
 		// Build and yield final aggregated response
+		slog.Debug("openai streaming completed",
+			"model", m.modelName,
+			"input_tokens", acc.Usage.PromptTokens,
+			"output_tokens", acc.Usage.CompletionTokens,
+		)
 		yield(m.buildStreamFinalResponse(&acc), nil)
 	}
 }
